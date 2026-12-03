@@ -7,6 +7,8 @@ add_executable(json-stream-tests
     source/c_api_test_runner.cpp
 )
 target_include_directories(json-stream-tests PRIVATE doctest)
+# Newer MSVC versions don't accept doctest's forward declarations of std types
+target_compile_definitions(json-stream-tests PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS)
 target_compile_features(json-stream-tests PRIVATE cxx_std_17 c_std_99)
 target_compile_options(json-stream-tests PRIVATE
     $<$<C_COMPILER_ID:GNU,Clang,AppleClang>:-Wall -Wextra -Wpedantic>
