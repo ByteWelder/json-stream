@@ -48,10 +48,10 @@ jobs:
         env:
           CC: ${{ matrix.cc }}
           CXX: ${{ matrix.cxx }}
-        run: >
-          cmake -B build -DCMAKE_BUILD_TYPE=Debug
-          "-DCMAKE_C_FLAGS=${{ matrix.flags }}"
-          "-DCMAKE_CXX_FLAGS=${{ matrix.flags }}"
+          # Added to the compiler's default flags, which CMAKE_CXX_FLAGS would replace
+          CFLAGS: ${{ matrix.flags }}
+          CXXFLAGS: ${{ matrix.flags }}
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
       - name: Build
         run: cmake --build build --config Debug --parallel
@@ -66,7 +66,7 @@ jobs:
       fail-fast: false
       matrix:
         idf: [v5.5, v6.1]
-        target: [esp32, esp32s3, esp32c6]
+        target: [esp32, esp32s3, esp32p4]
     steps:
       - uses: actions/checkout@v4
 
