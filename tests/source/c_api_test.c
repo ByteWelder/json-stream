@@ -2,6 +2,7 @@
 #include <json/reader.h>
 #include <json/writer.h>
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -179,7 +180,7 @@ int json_c_api_test(void) {
     }
 
     json_writer_init_memory(&writer, written, sizeof(written));
-    EXPECT(!json_writer_double(&writer, 1.0 / 0.0));
+    EXPECT(!json_writer_double(&writer, HUGE_VAL));
     EXPECT(json_writer_get_error(&writer) == JSON_ERROR_INVALID_NUMBER);
     EXPECT(strcmp(json_error_message(JSON_ERROR_INVALID_NUMBER), json_writer_get_error_message(&writer)) == 0);
     EXPECT(written[0] == '\0');
