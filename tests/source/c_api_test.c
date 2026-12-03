@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <json/reader.h>
+#include <json/writer.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -138,6 +139,50 @@ int json_c_api_test(void) {
     EXPECT(strcmp(cut, "caf") == 0);
     EXPECT(truncated);
     EXPECT(json_reader_finish(&reader));
+
+    // Writing, in memory and to a sink, then reading it back
+    char written[128];
+    JsonWriter writer;
+    json_writer_init_memory(&writer, written, sizeof(written));
+    EXPECT(json_writer_begin_object(&writer));
+    EXPECT(json_writer_key(&writer, "name"));
+    EXPECT(json_writer_string(&writer, "A \"b\"\n"));
+    EXPECT(json_writer_key(&writer, "values"));
+    EXPECT(json_writer_begin_array(&writer));
+    EXPECT(json_writer_int64(&writer, -5));
+    EXPECT(json_writer_uint64(&writer, 18446744073709551615ULL));
+    EXPECT(json_writer_double(&writer, 0.25));
+    EXPECT(json_writer_bool(&writer, true));
+    EXPECT(json_writer_null(&writer));
+    EXPECT(json_writer_string_n(&writer, "a\0b", 3));
+    EXPECT(json_writer_end_array(&writer));
+    EXPECT(json_writer_end_object(&writer));
+    EXPECT(json_writer_finish(&writer));
+    static const char expected[] = "{\"name\":\"A \\\"b\\\"\\n\",\"values\":[-5,18446744073709551615,0.25,true,null,\"a\\u0000b\"]}";
+    EXPECT(strcmp(written, expected) == 0);
+    EXPECT(json_writer_get_size(&writer) == strlen(expected));
+
+    FILE* output = tmpfile();
+    EXPECT(output != NULL);
+    if (output != NULL) {
+        char small[3];
+        json_writer_init(&writer, json_sink_file(output), small, sizeof(small));
+        EXPECT(json_writer_begin_array(&writer));
+        EXPECT(json_writer_string(&writer, "abc"));
+        EXPECT(json_writer_end_array(&writer));
+        EXPECT(json_writer_finish(&writer));
+        rewind(output);
+        char content[16] = "";
+        EXPECT(fgets(content, sizeof(content), output) != NULL);
+        EXPECT(strcmp(content, "[\"abc\"]") == 0);
+        fclose(output);
+    }
+
+    json_writer_init_memory(&writer, written, sizeof(written));
+    EXPECT(!json_writer_double(&writer, 1.0 / 0.0));
+    EXPECT(json_writer_get_error(&writer) == JSON_ERROR_INVALID_NUMBER);
+    EXPECT(strcmp(json_error_message(JSON_ERROR_INVALID_NUMBER), json_writer_get_error_message(&writer)) == 0);
+    EXPECT(written[0] == '\0');
 
     return failures;
 }

@@ -1,8 +1,8 @@
 # json-stream
 
-A streaming pull parser for JSON, written in C++ with a C++ and C API.
+A streaming pull parser and writer for JSON, written in C++ with a C++ and C API.
 
-- **No memory allocation.** The input is read in chunks into a buffer that you provide. Any buffer size works.
+- **No memory allocation.** Input and output go through a buffer that you provide. Any buffer size works.
 - **Streaming.** Reads from memory, a file, an HTTP response or any other source of your own (see "Sources").
 - **Short extraction code.** Loop over keys and items, read the values you need. Unknown values are skipped for you.
 - **Strict.** Everything is validated against RFC 8259, including skipped values. Escapes and surrogate pairs are decoded to UTF-8.
@@ -140,9 +140,44 @@ The reader is meant for input from the network. Tested in `tests/source/robustne
 - **Trailing data** after the document is an error in `finish()`.
 - After an error, the source isn't read anymore.
 
-The library needs nothing from the C++ standard library at link time: no streams, locale, regex, formatting, `operator new`, exceptions or RTTI. The `json-stream-symbols` test checks its external symbols against an allowlist of C functions (`fread`, `ferror`, `memcpy`, `memcmp`, `strlen`, `strtod` and a few more, see `tests/check_symbols.cmake`).
+The library needs nothing from the C++ standard library at link time: no streams, locale, regex, formatting, `operator new`, exceptions or RTTI. The `json-stream-symbols` test checks its external symbols against an allowlist of C functions (`fread`, `fwrite`, `ferror`, `snprintf`, `memcpy`, `memcmp`, `strlen`, `strtod` and a few more, see `tests/check_symbols.cmake`).
 
 No exceptions or RTTI are used: the library builds with `-fno-exceptions -fno-rtti` (also as an ESP-IDF component), and the headers are tested with both off. Callbacks (sources, string chunks) must not throw.
+
+## Writing
+
+`json::Writer` (`<json/Writer.hpp>`) writes compact JSON to a sink, or into a buffer in memory:
+
+```cpp
+#include <json/Writer.hpp>
+
+char buffer[256];
+json::Writer writer(json::Sink::file(file), buffer, sizeof(buffer));
+writer.beginObject();
+writer.member("name", name);              // strings, bools, integers, doubles
+writer.key("tags");
+writer.beginArray();
+for (const auto& tag : tags) writer.write(tag);
+writer.endArray();
+writer.endObject();
+if (!writer.finish()) {
+    printf("%s\n", writer.errorMessage());
+}
+```
+
+| Output | C++ | C |
+|---|---|---|
+| Memory, NUL-terminated | `json::Writer writer(out, sizeof(out))` | `json_writer_init_memory(&writer, out, sizeof(out))` |
+| `FILE*` | `json::Sink::file(file)` | `json_sink_file(file)` |
+| An object with `bool write(const char*, size_t)` | `json::Sink::from(object)` | |
+| A function | `json::Sink { &write, context }` | `(JsonSink) { write, context }` |
+
+- Errors are sticky, like the reader's: check once with `finish()`, which also checks that one complete value was written.
+- Misuse is `Usage`: a value in an object without a key, a key in an array, closing the wrong container, a second root value.
+- Strings are escaped, and must be well-formed UTF-8 (`InvalidUtf8`). NaN and infinity are `InvalidNumber`.
+- Doubles are written with the fewest digits (15 or 17) that read back as the same value, with `snprintf()`, which uses the decimal point of the C locale.
+- Output in memory that doesn't fit is `Overflow`, which leaves an empty string. A sink that fails is `Source`.
+- In C: `json_writer_begin_object()`, `json_writer_key()`, `json_writer_string()`, `json_writer_int64()`, ..., `json_writer_finish()` (`<json/writer.h>`).
 
 ## Building
 
@@ -166,8 +201,8 @@ idf.py build
 
 ## Layout
 
-- `include/json/reader.h`: C API
-- `include-cpp/json/Reader.hpp`: C++ API
+- `include/json/reader.h`, `writer.h`, `error.h`: C API
+- `include-cpp/json/Reader.hpp`, `Writer.hpp`, `Error.hpp`: C++ API
 - `source/`: implementation
 - `tests/`: tests (doctest is included in `tests/doctest`, MIT license)
 - `examples/esp-idf`: ESP-IDF project that uses the C++ and C API

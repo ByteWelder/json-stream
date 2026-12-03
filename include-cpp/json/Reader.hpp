@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include <json/Error.hpp>
+
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -19,30 +21,6 @@ enum class Type : uint8_t {
     Number,
     Bool,
     Null
-};
-
-enum class Error : uint8_t {
-    None,
-    /** The read function returned an error */
-    Source,
-    /** The input ended inside a value */
-    UnexpectedEnd,
-    /** The input isn't valid JSON */
-    Syntax,
-    /** The value has another type than the one that was read, or a number isn't an integer */
-    UnexpectedType,
-    /** A number doesn't fit the type that was read, or a string doesn't fit the buffer */
-    Overflow,
-    /** Containers are nested deeper than Reader::MAX_DEPTH */
-    TooDeep,
-    /** A key is longer than Reader::MAX_KEY_LENGTH */
-    KeyTooLong,
-    /** A function was called in the wrong state, e.g. nextKey() inside an array or a read without a pending value */
-    Usage,
-    /** A string has bytes that aren't well-formed UTF-8, e.g. an overlong encoding */
-    InvalidUtf8,
-    /** A key, or a string read into a char buffer, has an escaped NUL character, which would cut it short where it is NUL-terminated */
-    NulCharacter
 };
 
 /**

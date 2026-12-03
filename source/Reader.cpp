@@ -831,20 +831,7 @@ bool Reader::keySink(void* context, const char* data, size_t size) {
 // endregion
 
 const char* Reader::errorMessage() const {
-    switch (error_) {
-        case Error::None: return "no error";
-        case Error::Source: return "the input could not be read";
-        case Error::UnexpectedEnd: return "unexpected end of input";
-        case Error::Syntax: return "invalid JSON";
-        case Error::UnexpectedType: return "unexpected type";
-        case Error::Overflow: return "value doesn't fit";
-        case Error::TooDeep: return "nested too deep";
-        case Error::KeyTooLong: return "key too long";
-        case Error::Usage: return "invalid use of the reader";
-        case Error::InvalidUtf8: return "invalid UTF-8";
-        case Error::NulCharacter: return "\\u0000 in a key or C string";
-    }
-    return "unknown error";
+    return json::errorMessage(error_);
 }
 
 }

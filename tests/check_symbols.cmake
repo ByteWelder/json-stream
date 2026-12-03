@@ -5,8 +5,8 @@
 # Usage: cmake -DNM=<nm> -DLIBRARY=<static library> -P check_symbols.cmake
 
 set(ALLOWED
-    # <cstdio>, for Source::file()
-    fread ferror
+    # <cstdio>, for Source::file(), Sink::file() and writing doubles
+    fread ferror fwrite snprintf __snprintf_chk
     # <cstring> and <cstdlib>
     memcpy memmove memset memcmp strlen strtod
     # Emitted by the compiler for stack protection

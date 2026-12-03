@@ -10,7 +10,7 @@ static_assert(sizeof(json::Reader) <= JSON_READER_SIZE, "JSON_READER_SIZE is too
 static_assert(alignof(json::Reader) <= alignof(JsonReader), "JsonReader isn't aligned enough");
 
 static_assert(static_cast<int>(json::Type::Null) == JSON_TYPE_NULL);
-static_assert(static_cast<int>(json::Error::NulCharacter) == JSON_ERROR_NUL_CHARACTER);
+static_assert(static_cast<int>(json::Error::InvalidNumber) == JSON_ERROR_INVALID_NUMBER);
 
 namespace {
 
@@ -25,6 +25,10 @@ const json::Reader& get(const JsonReader* reader) {
 }
 
 extern "C" {
+
+const char* json_error_message(JsonError error) {
+    return json::errorMessage(static_cast<json::Error>(error));
+}
 
 JsonSource json_source_file(FILE* file) {
     const json::Source source = json::Source::file(file);

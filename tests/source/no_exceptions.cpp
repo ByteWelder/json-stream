@@ -3,6 +3,7 @@
 
 #include <json/Reader.hpp>
 #include <json/reader.h>
+#include <json/Writer.hpp>
 
 #include <cstdio>
 #include <string>
@@ -51,6 +52,23 @@ int main() {
     }
     json::Reader array(R"(["a", "b"])");
     if (!array.readArray(limited, 2, 1) || !array.finish()) {
+        return 1;
+    }
+
+    char output[128];
+    json::Writer writer(output, sizeof(output));
+    writer.beginObject();
+    writer.member("name", name);
+    writer.member("version", version);
+    writer.member("ratio", ratio);
+    writer.member("on", on);
+    writer.key("tags");
+    writer.beginArray();
+    for (const auto& tag : tags) writer.write(tag);
+    writer.endArray();
+    writer.endObject();
+    if (!writer.finish() || std::string(output) != R"({"name":"Files","version":12,"ratio":0.5,"on":true,"tags":["a","b"]})") {
+        printf("FAILED: %s %s\n", writer.errorMessage(), output);
         return 1;
     }
 

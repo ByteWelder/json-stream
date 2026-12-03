@@ -3,6 +3,7 @@ add_executable(json-stream-tests
     source/reader_test.cpp
     source/robustness_test.cpp
     source/limits_test.cpp
+    source/writer_test.cpp
     source/c_api_test.c
     source/c_api_test_runner.cpp
 )
