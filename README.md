@@ -8,6 +8,8 @@ A streaming pull parser and writer for JSON, written in C++ with a C++ and C API
 - **Strict.** Everything is validated against RFC 8259, including skipped values. Escapes and surrogate pairs are decoded to UTF-8.
 - **Portable.** C++17, no exceptions, no RTTI, no dependencies. Builds with CMake and as an ESP-IDF component.
 
+See the [benchmark](benchmark.md) for a comparison with other libraries.
+
 ## Usage
 
 ```cpp
@@ -123,7 +125,6 @@ For input from the network, use the bounded reads: memory use then never depends
 - Nesting depth: 64 (`Reader::MAX_DEPTH`).
 - Key length: 63 bytes (`Reader::MAX_KEY_LENGTH`). Longer keys are an error when read, and fine when skipped.
 - Numbers longer than 31 characters can be skipped but not read.
-- `double` values are converted with `strtod()`, which uses the decimal point of the C locale.
 - `sizeof(json::Reader)` is about 200 bytes. The C API's `JsonReader` reserves 256 bytes.
 
 ### Hostile input
@@ -205,6 +206,7 @@ idf.py build
 - `include-cpp/json/Reader.hpp`, `Writer.hpp`, `Error.hpp`: C++ API
 - `source/`: implementation
 - `tests/`: tests (doctest is included in `tests/doctest`, MIT license)
+- `benchmarks/`: comparison with other JSON libraries, see `benchmarks/README.md`
 - `examples/esp-idf`: ESP-IDF project that uses the C++ and C API
 
 ## License

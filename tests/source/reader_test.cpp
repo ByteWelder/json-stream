@@ -4,7 +4,9 @@
 #include <json/Reader.hpp>
 
 #include <algorithm>
+#include <clocale>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -474,4 +476,63 @@ TEST_CASE("files") {
     CHECK_EQ(name, "from a file");
     CHECK_EQ(values, std::vector<int> { 1, 2, 3 });
     fclose(file);
+}
+
+TEST_CASE("doubles are rounded like strtod") {
+    std::vector<std::string> numbers = {
+        "0", "-0", "-0.0", "0.1", "0.3", "52.520008", "9007199254740991", "9007199254740992", "9007199254740993",
+        "90071992547409.93", "0.0000000000000000000001", "0.00000000000000000000001", "1e5", "1.5E-7", "-12.5e+3",
+        "2.2250738585072014e-308", "4.9e-324", "1.7976931348623157e308", "0.0e999999999999999999", "1.5e-99999999999999999999",
+        "0.00000000000000000000000000012", "-0.0000000000000000000000000012", "123456789012345678901234567890"
+    };
+    uint64_t state = 1;
+    for (int i = 0; i < 20000; i++) {
+        state = state * 6364136223846793005u + 1442695040888963407u;
+        std::string number = std::to_string((state >> 8) >> (state % 50));
+        const size_t decimals = (state >> 58) % 24;
+        if (decimals > 0) {
+            if (number.size() <= decimals) number.insert(0, decimals + 1 - number.size(), '0');
+            number.insert(number.size() - decimals, ".");
+        }
+        if (number.size() < 31) numbers.push_back((i % 2 == 0 ? "-" : "") + number);
+    }
+    size_t different = 0;
+    for (const std::string& number : numbers) {
+        const double expected = strtod(number.c_str(), nullptr);
+        double value = 1;
+        Reader reader(number);
+        // Compares the bits, which also tells -0 from 0
+        if (!reader.read(value) || !reader.finish() || memcmp(&value, &expected, sizeof(value)) != 0) {
+            INFO(number);
+            CHECK(false);
+            different++;
+        }
+    }
+    CHECK_EQ(different, 0);
+}
+
+TEST_CASE("doubles don't depend on the locale") {
+    const char* locale = nullptr;
+    for (const char* name : { "de_DE.UTF-8", "fr_FR.UTF-8", "nl_BE.UTF-8", "de_DE", "German_Germany.1252" }) {
+        locale = setlocale(LC_NUMERIC, name);
+        if (locale != nullptr) break;
+    }
+    if (locale == nullptr) {
+        MESSAGE("Skipped: there is no locale with a decimal comma");
+        return;
+    }
+    double values[4] = {};
+    Reader reader("[1.5, 1.5e3, -2.5E-1, 0.12345678901234567890]");
+    reader.enterArray();
+    for (double& value : values) {
+        reader.nextItem();
+        reader.read(value);
+    }
+    const bool success = reader.finish();
+    setlocale(LC_NUMERIC, "C");
+    CHECK(success);
+    CHECK_EQ(values[0], 1.5);
+    CHECK_EQ(values[1], 1500.0);
+    CHECK_EQ(values[2], -0.25);
+    CHECK_EQ(values[3], 0.12345678901234567890);
 }

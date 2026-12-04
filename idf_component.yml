@@ -1,3 +1,6 @@
 license: "Apache-2.0"
 version: "1.0.0"
 description: "Streaming pull parser for JSON that doesn't allocate memory, with a C++ and C API"
+files:
+  exclude:
+    - "benchmarks/**/*"

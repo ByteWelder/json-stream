@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <json/Reader.hpp>
 
+#include <cfloat>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -16,6 +17,11 @@ bool isWhitespace(char c) {
 
 bool isDigit(int c) {
     return c >= '0' && c <= '9';
+}
+
+/** @return true for ASCII that has no special meaning in a string */
+bool isPlain(unsigned char c) {
+    return c >= 0x20 && c < 0x80 && c != '"' && c != '\\';
 }
 
 int hexValue(int c) {
@@ -59,6 +65,100 @@ size_t encodeUtf8(uint32_t codePoint, char out[4]) {
     out[2] = static_cast<char>(0x80 | ((codePoint >> 6) & 0x3F));
     out[3] = static_cast<char>(0x80 | (codePoint & 0x3F));
     return 4;
+}
+
+/**
+ * Converts a valid JSON number when one division gives the correctly rounded result: its digits and the power of 10 are
+ * both exact as a double. That's most numbers without an exponent, and much faster than strtod().
+ */
+bool convertExact(const char* number, double& out) {
+#if defined(FLT_EVAL_METHOD) && FLT_EVAL_METHOD == 0
+    static constexpr double POWERS[] = {
+        1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11,
+        1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22
+    };
+    constexpr int MAX_POWER = 22;
+    constexpr int64_t MAX_DIGITS = int64_t { 1 } << DBL_MANT_DIG;
+
+    const bool negative = *number == '-';
+    if (negative) {
+        number++;
+    }
+    int64_t digits = 0;
+    int power = 0;
+    bool fraction = false;
+    for (; isDigit(*number) || *number == '.'; number++) {
+        if (*number == '.') {
+            fraction = true;
+            continue;
+        }
+        digits = digits * 10 + (*number - '0');
+        if (digits > MAX_DIGITS) {
+            return false;
+        }
+        if (fraction) {
+            power--;
+        }
+    }
+    // Not with an exponent
+    if (*number != '\0' || power < -MAX_POWER) {
+        return false;
+    }
+    const double value = static_cast<double>(digits) / POWERS[-power];
+    out = negative ? -value : value;
+    return true;
+#else
+    // Intermediate results have more precision, which would round twice
+    (void)number;
+    (void)out;
+    return false;
+#endif
+}
+
+/**
+ * Converts a valid JSON number of at most 31 characters with strtod(). That expects the decimal point of the C locale, so
+ * the number is passed without one: 1.5e3 becomes 15e2.
+ */
+double convertWithStrtod(const char* number) {
+    char text[48];
+    size_t length = 0;
+    int exponent = 0;
+    bool fraction = false;
+    for (; *number == '-' || *number == '.' || isDigit(*number); number++) {
+        if (*number == '.') {
+            fraction = true;
+            continue;
+        }
+        text[length++] = *number;
+        if (fraction) {
+            exponent--;
+        }
+    }
+    if (*number != '\0') {
+        number++;
+        const bool negative = *number == '-';
+        if (*number == '-' || *number == '+') {
+            number++;
+        }
+        int value = 0;
+        for (; *number != '\0'; number++) {
+            // Larger exponents give the same result: zero or infinity
+            if (value < 10000) {
+                value = value * 10 + (*number - '0');
+            }
+        }
+        exponent += negative ? -value : value;
+    }
+    text[length++] = 'e';
+    if (exponent < 0) {
+        text[length++] = '-';
+        exponent = -exponent;
+    }
+    for (int divisor = 100000; divisor > 0; divisor /= 10) {
+        text[length++] = static_cast<char>('0' + exponent / divisor % 10);
+    }
+    text[length] = '\0';
+    return strtod(text, nullptr);
 }
 
 } // namespace
@@ -152,10 +252,15 @@ void Reader::skipWhitespace() {
         }
     }
     while (fill()) {
-        while (position_ < end_ && isWhitespace(data_[position_])) {
-            position_++;
+        // The loops over the buffer use local variables, which the compiler can keep in registers
+        const char* const data = data_;
+        const size_t end = end_;
+        size_t position = position_;
+        while (position < end && isWhitespace(data[position])) {
+            position++;
         }
-        if (position_ < end_) {
+        position_ = position;
+        if (position < end) {
             return;
         }
     }
@@ -397,10 +502,22 @@ bool Reader::scanString(Sink sink, void* context, Error overflowError, bool allo
         if (!fill()) {
             return fail(Error::UnexpectedEnd);
         }
+        const char* const data = data_;
+        const size_t end = end_;
         const size_t start = position_;
+        size_t position = start;
         bool invalid = false;
-        while (position_ < end_) {
-            const auto c = static_cast<unsigned char>(data_[position_]);
+        while (position < end) {
+            if (remaining == 0) {
+                // Most strings are mostly plain ASCII
+                while (position < end && isPlain(static_cast<unsigned char>(data[position]))) {
+                    position++;
+                }
+                if (position == end) {
+                    break;
+                }
+            }
+            const auto c = static_cast<unsigned char>(data[position]);
             if (remaining > 0) {
                 if (c < lower || c > upper) {
                     invalid = true;
@@ -410,9 +527,8 @@ bool Reader::scanString(Sink sink, void* context, Error overflowError, bool allo
                 lower = 0x80;
                 upper = 0xBF;
             } else if (c < 0x80) {
-                if (c == '"' || c == '\\' || c < 0x20) {
-                    break;
-                }
+                // A quote, backslash or control character
+                break;
             } else if (c >= 0xC2 && c <= 0xDF) {
                 remaining = 1;
             } else if (c == 0xE0) {
@@ -437,8 +553,9 @@ bool Reader::scanString(Sink sink, void* context, Error overflowError, bool allo
                 invalid = true;
                 break;
             }
-            position_++;
+            position++;
         }
+        position_ = position;
         if (invalid) {
             return fail(Error::InvalidUtf8);
         }
@@ -550,7 +667,21 @@ bool Reader::scanNumber(bool& isInteger) {
             return fail(c < 0 ? Error::UnexpectedEnd : Error::Syntax);
         }
         while (isDigit(c)) {
-            c = take();
+            const char* const data = data_;
+            const size_t end = end_;
+            size_t position = position_;
+            size_t length = numberLength_;
+            while (position < end && isDigit(data[position])) {
+                if (length < sizeof(number_) - 1) {
+                    number_[length++] = data[position];
+                } else {
+                    numberTooLong_ = true;
+                }
+                position++;
+            }
+            position_ = position;
+            numberLength_ = static_cast<uint8_t>(length);
+            c = peekChar();
         }
         return true;
     };
@@ -684,7 +815,10 @@ bool Reader::readDouble(double& out) {
     if (numberTooLong_) {
         return fail(Error::Overflow);
     }
-    const double value = strtod(number_, nullptr);
+    if (convertExact(number_, out)) {
+        return true;
+    }
+    const double value = convertWithStrtod(number_);
     if (std::isinf(value)) {
         return fail(Error::Overflow);
     }
