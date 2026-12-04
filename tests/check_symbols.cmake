@@ -46,8 +46,9 @@ foreach (symbol IN LISTS undefined)
     if (symbol IN_LIST defined)
         continue()
     endif ()
-    # Apple's linker prefixes C symbols with an underscore
-    string(REGEX REPLACE "^_([a-z_])" "\\1" plain "${symbol}")
+    # Apple's linker prefixes C symbols with an underscore. Match the whole symbol: REGEX REPLACE can match ^ repeatedly,
+    # which would remove more than one underscore.
+    string(REGEX REPLACE "^_([a-z_].*)$" "\\1" plain "${symbol}")
     if (plain IN_LIST ALLOWED OR symbol IN_LIST ALLOWED)
         continue()
     endif ()
